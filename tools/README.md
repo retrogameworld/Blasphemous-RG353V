@@ -4,7 +4,7 @@
   conversions, the runtime options written to `port.env`, the 4:3 patch, the clock hook, the cheats file.
 - `patch/` - `blas43`, the 4:3 patcher (Mono.Cecil): the setup runs it on the game's own `Assembly-CSharp.dll`: the 4:3
   picture and menus, the options screens centred, the teleport map's black backing, the VSync entry shown as "FPS
-  Counter", and the pause menu's Cheats row.
+  Counter", the pause menu's Cheats row, and no PC-only settings (the Video page's Window Mode and Resolution rows).
   `build.sh` builds it as a self-contained linux-arm64 file (.NET 8 SDK).
 - `hooks/clocks.sh` - put into the launcher by the setup: GPU and memory at full clock, the CPU on demand, all put back
   when the game ends.

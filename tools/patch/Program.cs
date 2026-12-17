@@ -565,6 +565,63 @@ class P
                 foreach (var ins in upd.Body.Instructions) if (ins.Operand == rt && ins != call0) ins.Operand = call0;   // branches to the rret now run the call first
             }
         }
+        // 10. unless "keeppc": the Video page's PC-only rows hidden (Window Mode, Resolution, Resolution Mode: the handheld's
+        //     screen is one size, always full screen), at every end of ShowVideoValues (which shows them again), and the
+        //     d-pad's loop closed over them (Rendering effects back to FPS Counter)
+        if (!a.Skip(2).Contains("keeppc"))
+        {
+            var ow = m.GetType("Gameplay.UI.Others.MenuLogic.OptionsWidget") ?? throw new Exception("no OptionsWidget");
+            var ebType = m.GetType("Gameplay.UI.Others.Buttons.EventsButton") ?? throw new Exception("no EventsButton");
+            var show = ow.Methods.Single(x => x.Name == "ShowVideoValues");
+            var link = ow.Methods.Single(x => x.Name == "LinkButtonsVertical");
+            var elems = ow.Fields.Single(f => f.Name == "videoElements");
+            var vsyncB = ow.Fields.Single(f => f.Name == "vsyncButton");
+            var resModeSel = ow.Fields.Single(f => f.Name == "resolutionModeSelectionElement");
+            var getItem = used.Values.OfType<MethodReference>().First(r => r.Name == "get_Item" && r.DeclaringType.FullName.Contains("OptionsWidget/VIDEO_OPTIONS"));
+            var setActive = U("System.Void UnityEngine.GameObject::SetActive(System.Boolean)");
+            var goTransform = U("UnityEngine.Transform UnityEngine.GameObject::get_transform()");
+            var findEb = G("GetComponentInChildren", ebType.FullName, 1);
+            var hv = new MethodDefinition("UaVideoHandheld", MethodAttributes.Private | MethodAttributes.HideBySig, m.TypeSystem.Void);
+            var vRm = new VariableDefinition(ebType); hv.Body.Variables.Add(vRm);
+            var q = hv.Body.GetILProcessor(); var qr = q.Create(OpCodes.Ret);
+            foreach (int opt in new[] { 1, 3, 5 })   // VIDEO_OPTIONS: WINDOWMODE, RESOLUTION, RESOLUTIONMODE
+            { q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldfld, elems); q.Emit(OpCodes.Ldc_I4, opt); q.Emit(OpCodes.Callvirt, getItem); q.Emit(OpCodes.Ldc_I4_0); q.Emit(OpCodes.Callvirt, setActive); }
+            q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldfld, resModeSel); q.Emit(OpCodes.Ldc_I4_0); q.Emit(OpCodes.Callvirt, setActive);
+            // and their labels (buttons of their own): the row below FPS Counter is Rendering effects, the one below that
+            // Window Mode (until the loop is closed: then it is FPS Counter again); Resolution's and Resolution Mode's are
+            // fields. rm = vsync.navigation.selectOnDown; wm = rm.navigation.selectOnDown; wm hidden unless it is vsync;
+            // the two resolution labels hidden; Link(rm, vsync)
+            var resB = ow.Fields.Single(f => f.Name == "resolutionButton"); var resModeB = ow.Fields.Single(f => f.Name == "resolutionModeButton");
+            var getNav = U("UnityEngine.UI.Navigation UnityEngine.UI.Selectable::get_navigation()");
+            var navDown = U("UnityEngine.UI.Selectable UnityEngine.UI.Navigation::get_selectOnDown()");
+            var getGo2 = U("UnityEngine.GameObject UnityEngine.Component::get_gameObject()");
+            var vNav = new VariableDefinition(getNav.ReturnType); var vR = new VariableDefinition(navDown.ReturnType); var vW = new VariableDefinition(navDown.ReturnType);
+            foreach (var v in new[] { vNav, vR, vW }) hv.Body.Variables.Add(v);
+            var afterW = q.Create(OpCodes.Ldarg_0);
+            q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldfld, vsyncB); q.Emit(OpCodes.Call, opImplicit); q.Emit(OpCodes.Brfalse, qr);
+            q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldfld, vsyncB); q.Emit(OpCodes.Callvirt, getNav); q.Emit(OpCodes.Stloc, vNav);
+            q.Emit(OpCodes.Ldloca, vNav); q.Emit(OpCodes.Call, navDown); q.Emit(OpCodes.Stloc, vR);
+            q.Emit(OpCodes.Ldloc, vR); q.Emit(OpCodes.Call, opImplicit); q.Emit(OpCodes.Brfalse, qr);
+            q.Emit(OpCodes.Ldloc, vR); q.Emit(OpCodes.Callvirt, getNav); q.Emit(OpCodes.Stloc, vNav);
+            q.Emit(OpCodes.Ldloca, vNav); q.Emit(OpCodes.Call, navDown); q.Emit(OpCodes.Stloc, vW);
+            q.Emit(OpCodes.Ldloc, vW); q.Emit(OpCodes.Call, opImplicit); q.Emit(OpCodes.Brfalse, afterW);
+            q.Emit(OpCodes.Ldloc, vW); q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldfld, vsyncB); q.Emit(OpCodes.Beq, afterW);
+            q.Emit(OpCodes.Ldloc, vW); q.Emit(OpCodes.Callvirt, getGo2); q.Emit(OpCodes.Ldc_I4_0); q.Emit(OpCodes.Callvirt, setActive);
+            q.Append(afterW); q.Emit(OpCodes.Ldfld, resB); q.Emit(OpCodes.Callvirt, getGo2); q.Emit(OpCodes.Ldc_I4_0); q.Emit(OpCodes.Callvirt, setActive);
+            q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldfld, resModeB); q.Emit(OpCodes.Callvirt, getGo2); q.Emit(OpCodes.Ldc_I4_0); q.Emit(OpCodes.Callvirt, setActive);
+            q.Emit(OpCodes.Ldloc, vR); q.Emit(OpCodes.Isinst, ebType); q.Emit(OpCodes.Stloc, vRm);
+            q.Emit(OpCodes.Ldloc, vRm); q.Emit(OpCodes.Call, opImplicit); q.Emit(OpCodes.Brfalse, qr);
+            q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldloc, vRm); q.Emit(OpCodes.Ldarg_0); q.Emit(OpCodes.Ldfld, vsyncB); q.Emit(OpCodes.Ldc_I4_0); q.Emit(OpCodes.Call, link);
+            q.Append(qr);
+            ow.Methods.Add(hv);
+            var sp = show.Body.GetILProcessor();
+            foreach (var rt in show.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToList())
+            {
+                var c0 = sp.Create(OpCodes.Ldarg_0);
+                sp.InsertBefore(rt, c0); sp.InsertBefore(rt, sp.Create(OpCodes.Call, hv));
+                foreach (var ins in show.Body.Instructions) if (ins.Operand == rt && ins != c0) ins.Operand = c0;
+            }
+        }
         // 8. by hand only: the APK's entry is overwritten in place (apkput.py), so the assembly must keep the original's
         //    length. When the additions push it past that, the longest literal messages passed straight to UnityEngine.Debug's
         //    Log/LogWarning/LogError (each used once; never shown to players) become "" until it fits; it is then

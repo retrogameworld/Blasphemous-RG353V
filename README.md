@@ -10,8 +10,10 @@ that fills the handheld's screen, at a steady 60 fps, with a cheats menu.
 first start the port sets the game up on the handheld from your copy (about an hour and a half, once). Please support the
 developers: buy the game.
 
-## What's new in v1.0.0 (2026-12-17)
-- First release, tested on the RG353V (ArkOS 2.0, PortMaster 2026.11).
+## What's new in v1.0.1 (2026-12-17)
+- No PC-only settings left: the Video page's Window Mode and Resolution rows are gone.
+
+v1.0.0 (2026-12-17): the first release, tested on the RG353V (ArkOS 2.0, PortMaster 2026.11).
 
 ## What the port changes
 
