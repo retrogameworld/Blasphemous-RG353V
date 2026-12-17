@@ -1,0 +1,19 @@
+# Blasphemous's cheats menu (ua_host UA_CHEATS, set in port.env): the pause menu's options list has a Cheats row
+# (the port's game patch adds it: OptionsWidget.UaCheatsRequested), which opens it.
+# The entries run the game's own developer console commands (its ConsoleWidget, built into the game).
+# Format: see ua_host's cheatmenu.c (title, open, request, menu, call, close; toggle / run / go / list entries).
+title Cheats
+request Assembly-CSharp:Gameplay.UI.Others.MenuLogic.OptionsWidget:UaCheatsRequested
+menu Assembly-CSharp:Gameplay.UI.UIController:instance.pauseWidget.isActive
+call Assembly-CSharp:Gameplay.UI.Widgets.ConsoleWidget:Instance:ProcessCommand
+close Assembly-CSharp:Gameplay.UI.UIController:instance:HidePauseMenu
+
+toggle God mode | invincible | Assembly-CSharp:Gameplay.UI.Console.Invincible:enabled
+toggle Endless Fervour | fervourrefill | Assembly-CSharp:Gameplay.UI.Console.FervourRefill:enabled
+run Refill health and Bile Flasks | health fill; flask fill
+list Teleport to a Prie Dieu | Assembly-CSharp:Framework.Managers.Core:<SpawnManager>k__BackingField.TeleportList | id | caption | useInUI | teleport go %s
+run Open every Prie Dieu (map teleports) | teleport unlock all
+run Kill all enemies here | kill enemies
+run Max Tears of Atonement | purge set 999999
+run Unlock all skills | skill unlockall
+run Give all beads, relics, prayers, hearts | bead add all; relic add all; prayer add all; sword add all

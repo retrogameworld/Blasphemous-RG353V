@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Blasphemous.sh</path>
+    <name>Blasphemous</name>
+    <desc>Blasphemous, the dark action platformer by The Game Kitchen, on Unity's 64-bit Android player: a 4:3 picture that fills the screen, a steady 60 fps, and a cheats menu (Select on the pause screen). Needs your own copy of the game (Linux version, Steam or GOG) in blasphemous/gamedata/: the first start sets it up.</desc>
+    <image>./images/Blasphemous.png</image>
+    <developer>The Game Kitchen</developer>
+    <publisher>Team17</publisher>
+    <genre>Action, Platformer</genre>
+    <players>1</players>
+  </game>
+</gameList>

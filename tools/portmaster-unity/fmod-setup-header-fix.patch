@@ -1,0 +1,87 @@
+diff --git a/setup-rs/crates/fmod/src/fsb.rs b/setup-rs/crates/fmod/src/fsb.rs
+index 1d0b6c9..ce7e584 100644
+--- a/setup-rs/crates/fmod/src/fsb.rs
++++ b/setup-rs/crates/fmod/src/fsb.rs
+@@ -201,6 +201,19 @@ pub fn setup_headers(lib: &[u8], ids: &[(u32, u32)]) -> (HashMap<u32, Setup>, Ve
+             }
+             let max = rest.len().min(65536);
+             let reads = |n: usize| n <= max && parse_setup(&rest[..n], channels).is_ok();
++            // FMOD's table row (FMOD 1.10, 64-bit: Blasphemous): the first part's length at +12, the second part's
++            // length at +16 and pointer at +20, the whole header's length at +28. The id is the whole header's zlib
++            // CRC32: a header that matches it is the one (the plain read on to the whole length is not: its second
++            // part's window differs in a few bits from the second part, and lewton reads either; that header
++            // decoded every Vorbis sample as noise)
++            if let Some(b) = joined(lib, o, rest, id, &word, &u32at) {
++                if let Ok(p) = parse_setup(&b, channels) {
++                    let mut parsed = HashMap::new();
++                    parsed.insert(channels, p);
++                    hit = Some(Setup { bytes: b, parsed });
++                    break;
++                }
++            }
+             // the stored lengths first, then every length
+             let mut len = [u32at(o + 28), u32at(o + 12)].into_iter().flatten().find(|&n| n > 16 && reads(n) && !reads(n - 1));
+             if len.is_none() {
+@@ -223,6 +236,62 @@ pub fn setup_headers(lib: &[u8], ids: &[(u32, u32)]) -> (HashMap<u32, Setup>, Ve
+     (found, missing)
+ }
+ 
++/// zlib's CRC32 (what FMOD names a Vorbis setup header by)
++pub fn crc32(b: &[u8]) -> u32 {
++    let mut c = !0u32;
++    for &x in b {
++        c ^= x as u32;
++        for _ in 0..8 {
++            c = if c & 1 != 0 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 };
++        }
++    }
++    !c
++}
++
++/// The whole setup header `id` from its table row at `o` (`rest`: the library from the first part on), checked by its
++/// CRC32: the first part read on to the whole length, as it is, else with the second part's bits put over the window
++/// where the second part goes (each bit where the two differ either way: at most 2^16 tries). None: no such header.
++fn joined(lib: &[u8], o: usize, rest: &[u8], id: u32, word: &dyn Fn(usize) -> Option<u64>, u32at: &dyn Fn(usize) -> Option<usize>) -> Option<Vec<u8>> {
++    let whole = u32at(o + 28)?;
++    if whole < 16 || whole > rest.len() || whole > 65536 {
++        return None;
++    }
++    let mut b = rest[..whole].to_vec();
++    if crc32(&b) == id {
++        return Some(b);
++    }
++    let (first, second) = (u32at(o + 12)?, u32at(o + 16)?);
++    let p2 = elf_offset(lib, word(o + 20)?)?;
++    let part2 = lib.get(p2..p2 + second)?;
++    if first + second > whole {
++        return None;
++    }
++    let mut bits = Vec::new();
++    for k in 0..second {
++        let d = b[first + k] ^ part2[k];
++        for bit in 0..8 {
++            if d >> bit & 1 != 0 {
++                bits.push((first + k, 1u8 << bit));
++            }
++        }
++    }
++    if bits.is_empty() || bits.len() > 16 {
++        return None;
++    }
++    for m in 0u32..1 << bits.len() {
++        for (j, &(at, bit)) in bits.iter().enumerate() {
++            if m >> j & 1 != 0 { b[at] ^= bit; }
++        }
++        if crc32(&b) == id {
++            return Some(b);
++        }
++        for (j, &(at, bit)) in bits.iter().enumerate() {
++            if m >> j & 1 != 0 { b[at] ^= bit; }
++        }
++    }
++    None
++}
++
+ fn parse_setup(blk: &[u8], channels: u32) -> std::result::Result<(IdentHeader, SetupHeader), String> {
+     let id = read_header_ident(&ident(channels, 48000)).map_err(|e| format!("{e:?}"))?;
+     let s = read_header_setup(blk, channels as u8, (id.blocksize_0, id.blocksize_1)).map_err(|e| format!("{e:?}"))?;

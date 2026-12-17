@@ -1,0 +1,35 @@
+--- a/runtime/host/fpsosd.c	2026-12-17 14:47:49.908426984 +0200
++++ b/runtime/host/fpsosd.c	2026-12-17 14:47:49.980428427 +0200
+@@ -14,7 +14,8 @@
+ //   UA_FPS_OSD_TOGGLE=vsync the game's own VSync setting turns it on and off: Unity's
+ //                           QualitySettings.vSyncCount > 0 shows it (a game patch can then name that menu entry
+ //                           "FPS Counter"). Unity's call still goes through. UA_FPS_OSD decides until the game first
+-//                           sets vSyncCount.
++//                           sets vSyncCount, and is what the game reads back until then (Unity's default is 1: a game
++//                           without a saved choice would show the counter on in its menu and keep it on).
+ //   UA_FPS_OSD_SHOTS=1      draw it before shot.req screenshots, so they show it (a test's switch; by default
+ //                           screenshots never show it)
+ //
+@@ -131,8 +132,22 @@
+     if (r_set_vsync) r_set_vsync(n);
+ }
+ 
++static int (*r_get_vsync)(void);
++static int w_get_vsync(void)                /* UnityEngine.QualitySettings::get_vSyncCount: the game's own choice once it
++                                               set one, else UA_FPS_OSD's (so the game starts with the counter as that says) */
++{
++    if (g_toggled >= 0) return r_get_vsync ? r_get_vsync() : g_toggled;
++    return on > 0;
++}
++
+ const void *fpsosd_wrap_icall(const char *name, const void *fn)
+ {
++    static const char g[] = "UnityEngine.QualitySettings::get_vSyncCount";
++    if (toggle_on() && name && fn && !strncmp(name, g, sizeof g - 1) && (!name[sizeof g - 1] || name[sizeof g - 1] == '(')) {
++        r_get_vsync = (int (*)(void))fn;
++        fprintf(stderr, "[fpsosd] the game reads its VSync setting as the counter's state until it sets one\n");
++        return (const void *)w_get_vsync;
++    }
+     static const char k[] = "UnityEngine.QualitySettings::set_vSyncCount";
+     if (!toggle_on() || !name || !fn || strncmp(name, k, sizeof k - 1) || (name[sizeof k - 1] && name[sizeof k - 1] != '(')) return fn;
+     r_set_vsync = (void (*)(int))fn;

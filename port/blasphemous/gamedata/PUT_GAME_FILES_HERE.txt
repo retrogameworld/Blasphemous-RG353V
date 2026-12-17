@@ -1,0 +1,6 @@
+Put your copy of Blasphemous here, then launch Blasphemous from the Ports menu:
+
+  the Linux build of Blasphemous (Unity 2017.4.40f1): its folder, the archive it came in (.zip, .7z, .tar.gz) or GOG's installer (.sh).
+
+The first launch builds the game on the handheld (about an hour and a half, once); it uses up the game's
+folder here. Unity's Android player comes with the port (`donor/`: small games built with Unity for it, whose APKs carry the player); nothing is downloaded, no Wi-Fi. See ../README.md.

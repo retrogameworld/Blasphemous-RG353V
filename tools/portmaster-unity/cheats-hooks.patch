@@ -1,0 +1,91 @@
+--- a/runtime/host/input.c	2026-12-11 00:45:26.161595294 +0200
++++ b/runtime/host/input.c	2026-12-17 11:15:56.942613545 +0200
+@@ -43,6 +43,7 @@
+ #include "input.h"
+ #include "frames.h"
+ #include "osk.h"
++#include "cheatmenu.h"
+ #include "fpsosd.h"
+ #include "pointer.h"
+ #include "../jni/unityplayer.h"
+@@ -100,7 +101,7 @@
+ }
+ 
+ // a pad button: the on-screen keyboard first, then pointer mode / UA_KEYMAP; 1 if taken
+-static int take_key(int keycode, int down) { return osk_key(keycode, down) || pointer_key(keycode, down); }
++static int take_key(int keycode, int down) { return cheat_key(keycode, down) || osk_key(keycode, down) || pointer_key(keycode, down); }
+ 
+ // UA_PAD_LAYOUT=nintendo: the face buttons by their Nintendo labels (A on the right, B at the bottom)
+ // instead of by position as on an Xbox pad: A<->B and X<->Y
+@@ -248,6 +249,7 @@
+     pointer_init(width, height, &next_id);
+     osk_init(width, height);
+     fpsosd_init(width, height);
++    cheat_init(width, height);
+     if (getenv("UA_KEYBOARD") && !strcmp(getenv("UA_KEYBOARD"), "1"))
+     {
+         struct up_input_device d;
+@@ -580,6 +582,7 @@
+     if (p->script_hx) v[4] = (float)p->script_hx;
+     if (p->script_hy) v[5] = (float)p->script_hy;
+     for (int i = 0; i < 8; i++) { if (v[i] < -1.f) v[i] = -1.f; if (v[i] > 1.f) v[i] = 1.f; }
++    cheat_axes((int)(p - pads), v);             // UA_CHEATS: the cheats menu takes the pad while open
+     osk_axes((int)(p - pads), v);               // the on-screen keyboard takes the pad while open
+     pointer_axes((int)(p - pads), v);           // pointer mode / UA_KEYMAP take their controls
+     if (dpad_hold < 0) { const char *e = getenv("UA_DPAD_HOLD"); dpad_hold = !(e && !strcmp(e, "0")); }
+@@ -750,6 +753,7 @@
+     // the soft keyboard opened or closed (the game sees a centred pad while it is open), or the
+     // d-pad changed roles (UA_DPAD_SWAP): the pads' axes again
+     int again = osk_tick();
++    again |= cheat_tick();
+     again |= pointer_axes_changed();
+     if (again)
+         for (int i = 0; i < MAX_PADS; i++)
+--- a/runtime/host/ua_host.c	2026-12-11 13:28:38.544652170 +0200
++++ b/runtime/host/ua_host.c	2026-12-17 11:15:56.942613545 +0200
+@@ -20,6 +20,7 @@
+ #include "framerate.h"
+ #include "gcbudget.h"
+ #include "fpsosd.h"
++#include "cheatmenu.h"
+ #include "uinav.h"
+ #include "monoinvoke.h"
+ #include "icallcount.h"
+@@ -521,7 +522,7 @@
+ }
+ 
+ // UnityMain, after each frame
+-static void on_frame(void *user) { input_main_frame(); framerate_frame(user); gcbudget_frame(user); fpsosd_frame(); quality_frame(user); uinav_frame(user); prof_main_frame(); jitlog_frame(); jitwarm_frame(); guiwarm_frame(); unityhooks_frame(); fmodasync_frame(); unitylayers_frame(); monodump_frame(); icallcount_frame(); lockstep_frame(); }
++static void on_frame(void *user) { input_main_frame(); framerate_frame(user); gcbudget_frame(user); fpsosd_frame(); cheat_frame(); quality_frame(user); uinav_frame(user); prof_main_frame(); jitlog_frame(); jitwarm_frame(); guiwarm_frame(); unityhooks_frame(); fmodasync_frame(); unitylayers_frame(); monodump_frame(); icallcount_frame(); lockstep_frame(); }
+ 
+ static volatile int quitting;
+ static void on_quit(void *user) { (void)user; quitting = 1; }
+--- a/runtime/host/frames.c	2026-12-11 00:51:39.079066701 +0200
++++ b/runtime/host/frames.c	2026-12-17 11:15:56.942613545 +0200
+@@ -53,6 +53,7 @@
+ #include "glarena.h"
+ #include "msaafix.h"
+ #include "osk.h"
++#include "cheatmenu.h"
+ #include "fpsosd.h"
+ #include "pointer.h"
+ #include "../android/android_shims.h"
+@@ -445,6 +446,7 @@
+     display_present_scaled();                   // a smaller frame up to the window's size (GPU scaler)
+     int osk_first = !shot || osk_in_shots(), cursor_first = shot && pointer_in_shots();
+     if (osk_first) osk_draw();                  // the on-screen keyboard (nothing unless the game opened its own)
++    cheat_draw();                               // UA_CHEATS: the cheats menu (in screenshots too)
+     int cursor = !osk_active();                 // no cursor while the keyboard has the pad
+     if (cursor && cursor_first) pointer_draw();
+     test_pixel();                               // UA_PIC_TEST_PIXEL (a test of the picture check)
+--- a/runtime/host/build.sh	2026-12-11 00:45:26.153595177 +0200
++++ b/runtime/host/build.sh	2026-12-17 11:15:56.942613545 +0200
+@@ -29,7 +29,7 @@
+   # hot-arm64.txt: the functions of ours the game threads run most (from UA_PROF recordings), each in its own
+   # section (-ffunction-sections) renamed .text.hot.<name>: the linker puts them together before the rest of .text
+   HOT=; [ -f hot-arm64.txt ] && HOT=$(grep -v "^#" hot-arm64.txt | while read n; do [ -n "$n" ] && printf -- "--rename-section .text.%s=.text.hot.%s " "$n" "$n"; done)
+-  for f in ua_host input pointer osk fpsosd frames framerate gcbudget uinav monoinvoke jitlog jitwarm guiwarm lockstep monoaot quality glhooks hitches prof threads futex gltrace glfill gltexdump monodump glopt glpersist glstate glarena glpresent glmemo gpuidle glpass glspec glrename glrec glrec_fg glmerge msaafix display display_sdl fbdev gldriver $STEAM plugins plugstubs fmodstub wwise desktopenv mono64 unityhooks fmodasync unitypool unityverts unityjobs unityprefetch nativebeh enginerw unityphys2d unityforeach unityanim unityreverb unitylayers icallcount memledger monoimage glprobe; do gcc $F -ffunction-sections -c $f.c -o $O/$f.o; [ -z "$HOT" ] || objcopy $HOT $O/$f.o; OBJS="$OBJS $O/$f.o"; done
++  for f in ua_host input pointer osk fpsosd cheatmenu frames framerate gcbudget uinav monoinvoke jitlog jitwarm guiwarm lockstep monoaot quality glhooks hitches prof threads futex gltrace glfill gltexdump monodump glopt glpersist glstate glarena glpresent glmemo gpuidle glpass glspec glrename glrec glrec_fg glmerge msaafix display display_sdl fbdev gldriver $STEAM plugins plugstubs fmodstub wwise desktopenv mono64 unityhooks fmodasync unitypool unityverts unityjobs unityprefetch nativebeh enginerw unityphys2d unityforeach unityanim unityreverb unitylayers icallcount memledger monoimage glprobe; do gcc $F -ffunction-sections -c $f.c -o $O/$f.o; [ -z "$HOT" ] || objcopy $HOT $O/$f.o; OBJS="$OBJS $O/$f.o"; done
+   gcc $F -c wwise_tramp.S -o $O/wwise_tramp.o; OBJS="$OBJS $O/wwise_tramp.o"
+   gcc $F -c wwplay.c -o $O/wwplay.o; gcc -O3 -ffast-math -g -w -c wwplay_vorbis.c -o $O/wwplay_vorbis.o; OBJS="$OBJS $O/wwplay.o $O/wwplay_vorbis.o"
+   gcc $F -O3 -c fmplay.c -o $O/fmplay.o; OBJS="$OBJS $O/fmplay.o"

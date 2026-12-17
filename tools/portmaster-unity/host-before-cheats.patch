@@ -1,0 +1,338 @@
+diff --git a/runtime/host/build.sh b/runtime/host/build.sh
+index e5185f2..3e997d1 100755
+--- a/runtime/host/build.sh
++++ b/runtime/host/build.sh
+@@ -29,7 +29,7 @@ docker run --rm --pull=never --platform linux/arm64 -e STEAM -e NOSTEAM -v "$PWD
+   # hot-arm64.txt: the functions of ours the game threads run most (from UA_PROF recordings), each in its own
+   # section (-ffunction-sections) renamed .text.hot.<name>: the linker puts them together before the rest of .text
+   HOT=; [ -f hot-arm64.txt ] && HOT=$(grep -v "^#" hot-arm64.txt | while read n; do [ -n "$n" ] && printf -- "--rename-section .text.%s=.text.hot.%s " "$n" "$n"; done)
+-  for f in ua_host input pointer osk frames framerate gcbudget uinav monoinvoke jitlog jitwarm guiwarm lockstep monoaot quality glhooks hitches prof threads futex gltrace glfill gltexdump monodump glopt glpersist glstate glarena glpresent glmemo gpuidle glpass glspec glrename glrec glrec_fg glmerge msaafix display display_sdl fbdev gldriver $STEAM plugins plugstubs fmodstub wwise desktopenv mono64 unityhooks fmodasync unitypool unityverts unityjobs unityprefetch nativebeh enginerw unityphys2d unityforeach unityanim unityreverb unitylayers icallcount memledger monoimage glprobe; do gcc $F -ffunction-sections -c $f.c -o $O/$f.o; [ -z "$HOT" ] || objcopy $HOT $O/$f.o; OBJS="$OBJS $O/$f.o"; done
++  for f in ua_host input pointer osk fpsosd frames framerate gcbudget uinav monoinvoke jitlog jitwarm guiwarm lockstep monoaot quality glhooks hitches prof threads futex gltrace glfill gltexdump monodump glopt glpersist glstate glarena glpresent glmemo gpuidle glpass glspec glrename glrec glrec_fg glmerge msaafix display display_sdl fbdev gldriver $STEAM plugins plugstubs fmodstub wwise desktopenv mono64 unityhooks fmodasync unitypool unityverts unityjobs unityprefetch nativebeh enginerw unityphys2d unityforeach unityanim unityreverb unitylayers icallcount memledger monoimage glprobe; do gcc $F -ffunction-sections -c $f.c -o $O/$f.o; [ -z "$HOT" ] || objcopy $HOT $O/$f.o; OBJS="$OBJS $O/$f.o"; done
+   gcc $F -c wwise_tramp.S -o $O/wwise_tramp.o; OBJS="$OBJS $O/wwise_tramp.o"
+   gcc $F -c wwplay.c -o $O/wwplay.o; gcc -O3 -ffast-math -g -w -c wwplay_vorbis.c -o $O/wwplay_vorbis.o; OBJS="$OBJS $O/wwplay.o $O/wwplay_vorbis.o"
+   gcc $F -O3 -c fmplay.c -o $O/fmplay.o; OBJS="$OBJS $O/fmplay.o"
+diff --git a/runtime/host/fmodstub.c b/runtime/host/fmodstub.c
+index c97008c..f38a003 100644
+--- a/runtime/host/fmodstub.c
++++ b/runtime/host/fmodstub.c
+@@ -164,7 +164,11 @@ static int r_ok(void) { return OK; }
+ // --- core
+ static int Memory_GetStats(int *cur, int *max, int blocking) { (void)blocking; if (cur) *cur = 0; if (max) *max = 0; return OK; }
+ static int System_Create(uintptr_t *sys) { if (sys) *sys = CORE; return OK; }
+-static int System_GetVersion(uintptr_t s, uint32_t *v) { (void)s; if (v) *v = 0x00011013; return OK; }   // 1.10.13, the integration's
++static uint32_t g_studio_header;   // the header version Studio::System::create got (FMOD for Unity passes FMOD.VERSION.number)
++static int System_GetVersion(uintptr_t s, uint32_t *v)
++{   // 1.10.13 (the integration Blasphemous ships), or a 2.x integration's own header version (its RuntimeManager compares them)
++    (void)s; if (v) *v = g_studio_header >= 0x00020000 && g_studio_header < 0x00030000 ? g_studio_header : 0x00011013; return OK;
++}
+ static int System_GetMasterChannelGroup(uintptr_t s, uintptr_t *cg) { (void)s; if (cg) *cg = MASTER_CG; return OK; }
+ static int System_GetSoftwareFormat(uintptr_t s, int *rate, int *mode, int *raw) { (void)s; if (rate) *rate = 48000; if (mode) *mode = 3; if (raw) *raw = 2; return OK; }
+ static int System_GetDSPBufferSize(uintptr_t s, uint32_t *len, int *n) { (void)s; if (len) *len = 1024; if (n) *n = 4; return OK; }
+@@ -179,7 +183,7 @@ static int System_MixerResume(uintptr_t s) { (void)s; if (g_player) fmp_pause_al
+ static int ChannelGroup_GetVolume(uintptr_t cg, float *v) { if (v) *v = cg == MASTER_CG ? g_master_vol : 1.0f; return OK; }
+ 
+ // --- Studio: system
+-static int Studio_System_Create(uintptr_t *sys, uint32_t header) { TRACE("Studio_System_Create(%#x)", header); if (sys) *sys = SYS; return OK; }
++static int Studio_System_Create(uintptr_t *sys, uint32_t header) { TRACE("Studio_System_Create(%#x)", header); g_studio_header = header; if (sys) *sys = SYS; return OK; }
+ static int Studio_System_IsValid(uintptr_t s) { return s == SYS; }
+ // the audio output (runtime/android/opensles.c); weak: the unit tests link no shims
+ extern void android_sles_set_mix(void (*fn)(float *, int, int, int), int rate) __attribute__((weak));
+@@ -726,6 +730,7 @@ const so_shim *fmodstub_table(void)
+         F("FMOD_Studio_System_IsValid", Studio_System_IsValid),
+         F("FMOD_Studio_System_Initialize", Studio_System_Initialize),
+         F("FMOD_Studio_System_GetLowLevelSystem", Studio_System_GetLowLevelSystem),
++        F("FMOD_Studio_System_GetCoreSystem", Studio_System_GetLowLevelSystem),    // (2.0x's name for it)
+         F("FMOD_Studio_System_SetUserData", Studio_System_SetUserData),
+         F("FMOD_Studio_System_GetUserData", Studio_System_GetUserData),
+         F("FMOD_Studio_System_LoadBankFile", Studio_System_LoadBankFile),
+@@ -815,7 +820,7 @@ const so_shim *fmodstub_table(void)
+         F("FMOD_Studio_VCA_GetVolume", Studio_Bus_GetVolume),
+         F("FMOD_Studio_VCA_GetPath", Studio_Bus_GetPath),
+     };
+-    static const char *const names[] = { FMOD_ENTRY_POINTS };
++    static const char *const names[] = { FMOD_ENTRY_POINTS FMOD2_ENTRY_POINTS };
+     int ni = (int)(sizeof impl / sizeof impl[0]), nn = (int)(sizeof names / sizeof names[0]);
+     so_shim *t = calloc((size_t)(ni + nn + 1), sizeof *t);
+     int n = 0;
+diff --git a/runtime/host/fmodstub_names.h b/runtime/host/fmodstub_names.h
+index 5729b81..b98d894 100644
+--- a/runtime/host/fmodstub_names.h
++++ b/runtime/host/fmodstub_names.h
+@@ -550,3 +550,50 @@
+     "FMOD_Studio_VCA_IsValid", \
+     "FMOD_Studio_VCA_SetVolume", \
+ 
++
++// The entry points FMOD for Unity 2.02 declares that 1.10's did not (2.02.19, The Karate Kid: Street Rumble):
++// the parameter API by name / ID, port indices, CPU and memory usage, sustain points; FMOD_OK, nothing written
++// (GetCoreSystem has its own entry in fmodstub.c)
++#define FMOD2_ENTRY_POINTS \
++    "FMOD5_DSP_SetCallback", \
++    "FMOD5_System_GetDSPInfoByType", \
++    "FMOD5_Thread_SetAttributes", \
++    "FMOD_Studio_Bus_GetCPUUsage", \
++    "FMOD_Studio_Bus_GetMemoryUsage", \
++    "FMOD_Studio_Bus_GetPortIndex", \
++    "FMOD_Studio_Bus_SetPortIndex", \
++    "FMOD_Studio_EventDescription_GetMinMaxDistance", \
++    "FMOD_Studio_EventDescription_GetParameterDescriptionByID", \
++    "FMOD_Studio_EventDescription_GetParameterDescriptionByIndex", \
++    "FMOD_Studio_EventDescription_GetParameterDescriptionByName", \
++    "FMOD_Studio_EventDescription_GetParameterDescriptionCount", \
++    "FMOD_Studio_EventDescription_GetParameterLabelByID", \
++    "FMOD_Studio_EventDescription_GetParameterLabelByIndex", \
++    "FMOD_Studio_EventDescription_GetParameterLabelByName", \
++    "FMOD_Studio_EventDescription_HasSustainPoint", \
++    "FMOD_Studio_EventDescription_IsDopplerEnabled", \
++    "FMOD_Studio_EventInstance_GetCPUUsage", \
++    "FMOD_Studio_EventInstance_GetMemoryUsage", \
++    "FMOD_Studio_EventInstance_GetMinMaxDistance", \
++    "FMOD_Studio_EventInstance_GetParameterByID", \
++    "FMOD_Studio_EventInstance_GetParameterByName", \
++    "FMOD_Studio_EventInstance_KeyOff", \
++    "FMOD_Studio_EventInstance_SetParameterByID", \
++    "FMOD_Studio_EventInstance_SetParameterByIDWithLabel", \
++    "FMOD_Studio_EventInstance_SetParameterByName", \
++    "FMOD_Studio_EventInstance_SetParameterByNameWithLabel", \
++    "FMOD_Studio_EventInstance_SetParametersByIDs", \
++    "FMOD_Studio_System_GetMemoryUsage", \
++    "FMOD_Studio_System_GetParameterByID", \
++    "FMOD_Studio_System_GetParameterByName", \
++    "FMOD_Studio_System_GetParameterDescriptionByID", \
++    "FMOD_Studio_System_GetParameterDescriptionByName", \
++    "FMOD_Studio_System_GetParameterDescriptionCount", \
++    "FMOD_Studio_System_GetParameterDescriptionList", \
++    "FMOD_Studio_System_GetParameterLabelByID", \
++    "FMOD_Studio_System_GetParameterLabelByName", \
++    "FMOD_Studio_System_SetParameterByID", \
++    "FMOD_Studio_System_SetParameterByIDWithLabel", \
++    "FMOD_Studio_System_SetParameterByName", \
++    "FMOD_Studio_System_SetParameterByNameWithLabel", \
++    "FMOD_Studio_System_SetParametersByIDs"
+diff --git a/runtime/host/frames.c b/runtime/host/frames.c
+index 05845df..2b4e948 100644
+--- a/runtime/host/frames.c
++++ b/runtime/host/frames.c
+@@ -53,6 +53,7 @@
+ #include "glarena.h"
+ #include "msaafix.h"
+ #include "osk.h"
++#include "fpsosd.h"
+ #include "pointer.h"
+ #include "../android/android_shims.h"
+ #include "../android/egl_glue.h"
+@@ -455,9 +456,12 @@ static void on_swap(void *ctx)
+         if (getenv("UA_PIC_TRACE")) fprintf(stderr, "[picture] trace: %s at presented %lu, main frame %ld\n", g_pic_name, g_presented, lockstep_main_frame());
+         screenshot_as(g_pic_name);
+     }
++    int osd_first = fpsosd_in_shots();          // UA_FPS_OSD_SHOTS=1 (a test): the counter in the screenshot
++    if (osd_first) fpsosd_draw();
+     if (shot) screenshot();
+     if (!osk_first) osk_draw();
+     if (cursor && !cursor_first) pointer_draw();          // UA_POINTER's cursor (nothing when off)
++    if (!osd_first) fpsosd_draw();              // UA_FPS_OSD: the frame-rate counter (after any screenshot: never in one)
+     glprobe_frame();                            // UA_GL_PROBE: a GPU question, once, in the game's context
+     display_present_rotated();                  // a turned panel: the frame, all drawn, turned onto the window
+     if (++total == 1) glhooks_first_frame();
+diff --git a/runtime/host/gcbudget.c b/runtime/host/gcbudget.c
+index 94f34e4..82fa5ba 100644
+--- a/runtime/host/gcbudget.c
++++ b/runtime/host/gcbudget.c
+@@ -42,6 +42,9 @@
+ //                       the second field, a load, or after UA_GC_QUIET_SECS (default 300) s; the next collection then
+ //                       computes play's allowance again. Only when the collector runs changes, never what it keeps.
+ //
++//   UA_GC_LOAD_COLLECT=1 (with UA_GC_TIGHT; default off) that collection at the load's end always, also when none ran
++//                       during the load, so play starts with its whole allowance (the load's garbage collected on black)
++//
+ // A census of the live managed heap (a measurement; Unity's Boehm collector, Mono players and the Mono route):
+ //   UA_GC_CENSUS=<n>    after each of the first <n> collections of UA_GC_BUDGET, and whenever a file gccensus.req
+ //                       appears in the game's folder (looked for every 30 frames, removed; then a full collection
+@@ -190,7 +193,11 @@ static void tight_exit(const char *why, void *(*root)(void), void *(*attach)(voi
+     pthread_mutex_lock(&t_mx);
+     if (t_ready && t_on) {
+         t_set_div(t_div0); t_on = 0;
+-        if (t_count(0) == t_n) {
++        // UA_GC_LOAD_COLLECT=1: the collection always, also when none ran during the load (the load's garbage would
++        // otherwise count against play's allowance: Blasphemous, a collection ~10 s into the level after a save's load)
++        static int always = -1;
++        if (always < 0) { const char *e = getenv("UA_GC_LOAD_COLLECT"); always = e && *e && strcmp(e, "0"); }
++        if (t_count(0) == t_n && !always) {
+             if (t_logged++ < 200) fprintf(stderr, "[host] gc tight: play (%s): free-space divisor back to %lu (no collection ran meanwhile)\n", why, t_div0);
+         } else {
+             static int shot = -1;
+diff --git a/runtime/host/input.c b/runtime/host/input.c
+index d273bef..9d3ec42 100644
+--- a/runtime/host/input.c
++++ b/runtime/host/input.c
+@@ -43,6 +43,7 @@
+ #include "input.h"
+ #include "frames.h"
+ #include "osk.h"
++#include "fpsosd.h"
+ #include "pointer.h"
+ #include "../jni/unityplayer.h"
+ #include "lockstep.h"
+@@ -246,6 +247,7 @@ int input_init(int width, int height)
+     if (!pads_found && getenv("UA_VIRTUAL_PAD") && !strcmp(getenv("UA_VIRTUAL_PAD"), "1")) scripted_pad();
+     pointer_init(width, height, &next_id);
+     osk_init(width, height);
++    fpsosd_init(width, height);
+     if (getenv("UA_KEYBOARD") && !strcmp(getenv("UA_KEYBOARD"), "1"))
+     {
+         struct up_input_device d;
+diff --git a/runtime/host/lockstep.c b/runtime/host/lockstep.c
+index f300a87..5b855a7 100644
+--- a/runtime/host/lockstep.c
++++ b/runtime/host/lockstep.c
+@@ -59,6 +59,21 @@
+ // Always (unless UA_HITCH_CAUSES=0): the internal call behind SceneManager.LoadScene(Async) is counted (and timed
+ // from its last call) for the frame statistics' hitch causes (frames.c): lockstep_scene_loads().
+ //
++// UA_STEADY_DT=1 (a player setting, off by default; not with UA_LOCKSTEP / UA_PIC): the game's time step follows
++// the display: each frame, UnityMain's time since its last frame rounded to whole refreshes of UA_STEADY_HZ (60)
++// becomes Time.captureDeltaTime (captureFramerate before 2019.2: 60, 30, 20, 15), so Time.deltaTime is exactly
++// 1/60 s for a frame the display showed for one refresh, 2/60 for two; a longer stall (over 4 refreshes: a load)
++// leaves that frame on Unity's own clock. At a steady 60 fps the measured deltaTime wobbles 16 - 21 ms while the
++// presents are even (Blasphemous on the RG353V: 0 late frames, the picture still jittery while walking); the game
++// then moves by the time the picture is shown for. Logged: [steady] on, and every 3600 frames how many took 1 - 4
++// refreshes and how many the real clock.
++// UA_STEADY_DT=2 (catch-up): the same whole-refresh steps, but each frame gets as many refreshes as the real time
++// the game has not been given yet comes to (rounded), so over any stretch the game's time equals the real time: a run
++// of 20 ms frames (50 fps) gives every sixth frame two refreshes and the game keeps its speed. Mode 1 rounds each frame
++// alone, so frames of 17 - 25 ms count one refresh and the game runs at 5/6 speed or slower while the frame rate is
++// under 60 (The Karate Kid's crowd fights, 2026-12-13: the player saw the game "run slow" at 50 fps). At a steady 60
++// the two modes give the same steps.
++//
+ // The clock. After the first frame Mono is up in, Time.captureDeltaTime = 1/fps (Time.captureFramerate
+ // before 2019.2): Time.time, deltaTime and the FixedUpdate count advance a fixed step a frame whatever the
+ // real time. Time.realtimeSinceStartup(AsDouble) (wrapped where Unity registers it), Environment.TickCount,
+@@ -85,6 +100,7 @@
+ // (buckets, hashCode, next: they follow object addresses). Scripts and transforms of inactive GameObjects
+ // are not seen (Object.FindObjectsOfType). A frame's hash is order-free (a sum over objects).
+ #include "lockstep.h"
++#include "fpsosd.h"
+ #include "../loader/so_loader.h"
+ #include "../jni/unityplayer.h"
+ 
+@@ -361,6 +377,17 @@ static uintptr_t w_load(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uint
+ }
+ // UA_PIC's clock through Unity's own internal calls (no Mono needed: IL2CPP players too)
+ static void (*r_set_cdt)(float), (*r_set_cfr)(int), (*r_init_state)(int), (*r_set_timescale)(float);
++static int g_steady = -1;
++static double g_steady_hz = 60;
++static int steady_on(void)
++{
++    if (g_steady < 0) {
++        const char *e = getenv("UA_STEADY_DT"), *h = getenv("UA_STEADY_HZ");
++        g_steady = !e ? 0 : !strcmp(e, "1") ? 1 : !strcmp(e, "2") ? 2 : 0;
++        if (h && atof(h) >= 20 && atof(h) <= 240) g_steady_hz = atof(h);
++    }
++    return g_steady;
++}
+ static float (*r_get_cdt)(void);
+ static int (*r_get_cfr)(void);
+ static int (*r_frame_count)(void);
+@@ -418,7 +445,12 @@ static void hold_loads(long frame)
+ }
+ static const void *wrap_icall(const char *name, const void *fn)
+ {
+-    if (g_mode == OFF) {        // (only the hitch causes' count of scene loads)
++    { const void *w = fpsosd_wrap_icall(name, fn); if (w != fn) return w; }   // UA_FPS_OSD_TOGGLE
++    if (g_mode == OFF) {        // (only the hitch causes' count of scene loads, and UA_STEADY_DT's time step)
++        if (name && fn && steady_on()) {
++            if (name_is(name, "UnityEngine.Time::set_captureDeltaTime")) r_set_cdt = (void (*)(float))fn;
++            else if (name_is(name, "UnityEngine.Time::set_captureFramerate")) r_set_cfr = (void (*)(int))fn;
++        }
+         const char *c = name && fn ? strstr(name, "::") : NULL;
+         if (c && strstr(name, "SceneManager") && (name_is(c + 2, "LoadSceneAsyncNameIndexInternal") || name_is(c + 2, "LoadSceneAsyncNameIndexInternal_Injected"))) {
+             r_load = (any_fn)fn; return (const void *)w_load;
+@@ -487,7 +519,7 @@ static void register_clocks(void)
+ void *lockstep_dlsym_hook(const char *symbol, void *found)
+ {
+     cfg();
+-    if (!found || (g_mode == OFF && !causes_on())) return found;
++    if (!found || (g_mode == OFF && !causes_on() && !steady_on() && !fpsosd_wants_icalls())) return found;
+     if (!strcmp(symbol, "mono_add_internal_call") && found != (void *)w_mono_add) { r_mono_add = (add_icall_fn)found; return (void *)w_mono_add; }
+     if (!strcmp(symbol, "il2cpp_add_internal_call") && found != (void *)w_il2cpp_add) { r_il2cpp_add = (add_icall_fn)found; return (void *)w_il2cpp_add; }
+     if (g_mode == OFF) return found;
+@@ -1463,10 +1495,57 @@ static void pic_frame(void)
+     if (fc >= g_pic_until || frame >= g_pic_until + 3600) pic_let_go(frame, fc);
+ }
+ 
++static void steady_frame(void)
++{
++    static double last;
++    static int cur = -1, said;
++    static long n, q[6];
++    double t = now_ms();
++    if (!said) {
++        said = 1;
++        fprintf(stderr, "[steady] on (%s): the time step in whole refreshes of %.0f Hz through %s\n",
++                g_steady == 2 ? "catch-up" : "per frame", g_steady_hz,
++                r_set_cdt ? "Time.captureDeltaTime" : r_set_cfr ? "Time.captureFramerate" : "nothing (no internal call found): off");
++    }
++    if (!r_set_cdt && !r_set_cfr) return;
++    if (!last) { last = t; return; }
++    double dt = t - last, period = 1000.0 / g_steady_hz;
++    last = t;
++    int k;
++    if (g_steady == 2) {
++        /* catch-up: the game's time stays with the real clock. The real time not yet given to the game (debt)
++           decides the whole refreshes this frame gets, so a run of 20 ms frames gives some frames two refreshes
++           and the game keeps its speed; mode 1 rounds each frame alone (20 ms -> one refresh: the game slows to
++           5/6 of its speed while frames are late) */
++        static double debt;
++        debt += dt;
++        k = (int)(debt / period + 0.5);
++        if (k < 1) k = 1;
++        if (k > 4) debt = 0; else debt -= k * period;
++        if (debt < -period) debt = -period;
++    } else {
++        k = (int)(dt / period + 0.5);
++        if (k < 1) k = 1;
++    }
++    int real = k > 4;                       /* a load or a stall: Unity's own clock for this frame */
++    q[real ? 5 : k]++;
++    if (r_set_cdt) {
++        float step = real ? 0.f : (float)(k / g_steady_hz);
++        r_set_cdt(step);
++    } else {
++        int want = real ? 0 : (int)(g_steady_hz / k + 0.5);
++        if (want != cur) { r_set_cfr(want); cur = want; }
++    }
++    if (++n % 3600 == 0) {
++        fprintf(stderr, "[steady] last 3600 frames: %ld one refresh, %ld two, %ld three, %ld four, %ld on the real clock\n",
++                q[1], q[2], q[3], q[4], q[5]);
++        for (int i = 0; i < 6; i++) q[i] = 0;
++    }
++}
+ void lockstep_frame(void)
+ {
+     if (g_mode == M_PICTURE) { pic_frame(); return; }
+-    if (g_mode == OFF) return;
++    if (g_mode == OFF) { if (steady_on()) steady_frame(); return; }
+     long frame = __atomic_add_fetch(&g_frame, 1, __ATOMIC_ACQ_REL);
+     if (!g_started && mono_ready() && engine_ready()) { g_started = 1; start_clock(frame); }
+     else if (g_started) keep_clock(frame);
+diff --git a/runtime/host/ua_host.c b/runtime/host/ua_host.c
+index 4c4f269..685b5b9 100644
+--- a/runtime/host/ua_host.c
++++ b/runtime/host/ua_host.c
+@@ -19,6 +19,7 @@ void up_media_init(void);                  /* ../jni/up_media.c */
+ #include "frames.h"
+ #include "framerate.h"
+ #include "gcbudget.h"
++#include "fpsosd.h"
+ #include "uinav.h"
+ #include "monoinvoke.h"
+ #include "icallcount.h"
+@@ -520,7 +521,7 @@ static void *after_glmemo(const char *name)
+ }
+ 
+ // UnityMain, after each frame
+-static void on_frame(void *user) { input_main_frame(); framerate_frame(user); gcbudget_frame(user); quality_frame(user); uinav_frame(user); prof_main_frame(); jitlog_frame(); jitwarm_frame(); guiwarm_frame(); unityhooks_frame(); fmodasync_frame(); unitylayers_frame(); monodump_frame(); icallcount_frame(); lockstep_frame(); }
++static void on_frame(void *user) { input_main_frame(); framerate_frame(user); gcbudget_frame(user); fpsosd_frame(); quality_frame(user); uinav_frame(user); prof_main_frame(); jitlog_frame(); jitwarm_frame(); guiwarm_frame(); unityhooks_frame(); fmodasync_frame(); unitylayers_frame(); monodump_frame(); icallcount_frame(); lockstep_frame(); }
+ 
+ static volatile int quitting;
+ static void on_quit(void *user) { (void)user; quitting = 1; }

@@ -1,0 +1,29 @@
+{
+    "version": 4,
+    "name": "blasphemous.zip",
+    "items": [
+        "Blasphemous.sh",
+        "blasphemous"
+    ],
+    "items_opt": [],
+    "attr": {
+        "title": "Blasphemous",
+        "porter": [],
+        "desc": "Blasphemous on Unity's 64-bit Android player (its own code on Unity's Mono, shipped with the port).",
+        "desc_md": null,
+        "inst": "Requires the Linux build of Blasphemous (Unity 2017.4.40f1): its folder, the archive it came in (.zip, .7z, .tar.gz) or GOG's installer (.sh): put it in ports/blasphemous/gamedata. The first launch builds the game on the handheld (about an hour and a half; Unity's Android player comes with the port, no Wi-Fi).",
+        "inst_md": null,
+        "genres": [],
+        "image": null,
+        "rtr": false,
+        "exp": false,
+        "runtime": [],
+        "store": [],
+        "availability": "free",
+        "reqs": [],
+        "arch": [
+            "aarch64"
+        ],
+        "min_glibc": ""
+    }
+}

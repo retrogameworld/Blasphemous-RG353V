@@ -1,0 +1,4 @@
+dist/
+build/
+tools/**/bin/
+tools/**/obj/

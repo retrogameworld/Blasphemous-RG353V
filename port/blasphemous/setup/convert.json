@@ -1,0 +1,37 @@
+{
+ "steps": [
+  "shaders",
+  "settings",
+  "audio",
+  "quality",
+  "textures",
+  "exactindex",
+  "fmodcatalogs",
+  "video"
+ ],
+ "settings": {
+  "graphics_apis": [
+   11
+  ],
+  "stack_trace_types": [
+   1,
+   1,
+   0,
+   0,
+   1,
+   1
+  ]
+ },
+ "textures": {
+  "readable": "convert",
+  "exact_shaders": "^Maikel/MaikelSpriteMasterShader",
+  "exact_keywords": "PALETTE_ON",
+  "exact_index": "blue",
+  "exact_index_skip": "^ReplicateSprite$",
+  "exact_index_skip_dormant": true
+ },
+ "video": {
+  "mode": "on",
+  "cq_level": 16
+ }
+}

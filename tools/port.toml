@@ -1,0 +1,189 @@
+# port.toml: a PortMaster port made with `pmu port new` (docs/porting.md).
+# Edit, then run `port new <name> --data <game>` again to regenerate the port folder.
+
+# the port: its folder in ports/ (name), the menu entry and launcher "<title>.sh" (title), the
+# route (port check recommends one), the patcher's time estimate, and PortMaster's listing
+# (port.json): porter, desc and inst (plain text; desc_md, inst_md: Markdown for the website),
+# genres (action adventure arcade casino/card fps platformer puzzle racing rhythm rpg simulation
+# sports strategy "visual novel" other), availability (free | paid | demo | full), store =
+# [{name, gameurl, developerurl}], reqs (more device capabilities: "!lowres", "2gb", "power"),
+# exp (true only to hide a released port); thanks = the README's first sentence; screenshot and
+# cover = image files (relative to the port folder) the release takes (every release is aarch64
+# only: nothing for armhf in the zip or on the handheld)
+[port]
+name = "blasphemous"
+title = "Blasphemous"
+route = "mono-arm64"
+porter = []
+desc = ""
+desc_md = ""
+inst = ""
+inst_md = ""
+genres = []
+availability = "free"
+store = []
+reqs = []
+setup_time = "about an hour and a half"
+exp = false
+ready_marker = ".setup_done"
+thanks = ""
+screenshot = "screenshot.png"
+cover = "cover.png"
+
+# what the player provides: the data folder the setup looks for (data, a glob), the build
+# kind (linux | macos | windows), the Unity versions the setup accepts (empty: any the
+# converter supports), how READMEs and messages describe it (what), its size in MB; and for
+# gameinfo.xml (the frontend's game list): developer, publisher, release_date (YYYY-MM-DD),
+# genre (default: the first of port.genres), description (default: port.desc), url (its page)
+[game]
+data = "Blasphemous_Data"
+build = "linux"
+unity_versions = ["2017.4.40f1"]
+what = "the Linux build of Blasphemous (Unity 2017.4.40f1): its folder, the archive it came in (.zip, .7z, .tar.gz) or GOG's installer (.sh)"
+size_mb = 838
+setup_space_mb = 0
+developer = "TheGameKitchen"
+publisher = ""
+release_date = ""
+genre = ""
+url = ""
+description = ""
+
+# the game's controls for the README and the testing thread, as the handheld labels its buttons
+# (most have A right, B bottom), one row each, in order: e.g. "D-Pad" = "Move", B = "Jump".
+# PortMaster's exit hotkey (Select + Start) is added. Leave out buttons that do nothing
+[controls]
+
+# Unity's Android player: backend/abi; sha256 = {"<file>" = "<hash>"} checked after the setup unpacks
+# it from the port's donors; donors = the donor APKs the release ships in donor/ (written by `port new`
+# from the route and game.unity_versions; names added here are shipped too). The handheld never
+# downloads Unity's player: `port package --donors DIR` takes the donors from DIR (tools/donor)
+[player]
+backend = "il2cpp"
+abi = "arm64-v8a"
+sha256 = {}
+# donors port new ships for the route and game.unity_versions: donor-2017.4.40f1-il2cpp-arm64.apk, donor-2017.4.40f1-mono-armv7.apk
+donors = []
+mono64_classlibs = true
+
+# pmu convert's config (each step's DEFAULTS); "textures" re-encodes BC/DXT as ASTC
+# (less memory, a longer setup, slightly different pixels: off unless you add it)
+[convert]
+steps = ["shaders", "settings", "audio", "quality", "textures", "exactindex", "fmodcatalogs", "video"]
+[convert.settings]
+graphics_apis = [11]
+stack_trace_types = [1, 1, 0, 0, 1, 1]
+[convert.textures]
+readable = "convert"
+exact_shaders = "^Maikel/MaikelSpriteMasterShader"
+exact_keywords = "PALETTE_ON"
+exact_index = "blue"
+exact_index_skip = "^ReplicateSprite$"
+exact_index_skip_dormant = true
+
+# pmu android-data: asmpatch = auto (run tools/asmpatch; it changes only what it
+# finds: Rewired, the Input System package; PlayMaker's exact optimizations) | off |
+# ["patch", ...]; streaming_assets = obb |
+# both | loose (code that reads StreamingAssets as files: also/only beside the APK,
+# docs/android-data.md); data_path = true (files read or written at Application.dataPath);
+# winbcl = auto (the setup takes Unity's class libraries a build lacks for the player from the
+# port's Mono donor: a Windows 2021.2+ build's Unix ones, facades such as netstandard.dll) | off;
+# name = the APK's, package (keep it: it names the PlayerPrefs file); args = more options
+[android_data]
+asmpatch = ["auto", "blasphemous-catalogs", "rewired-no-keyboard", "blasphemous-i2-sources", "blasphemous-map-scan", "blasphemous-skin-idle", "blasphemous-near-rooms", "smartcolliders-raycast", "imgui-no-layout", "blasphemous-core-gui", "blasphemous-debuginfo-idle", "blasphemous-video-depth"]
+video_shader = true
+swappy = "off"
+streaming_assets = "loose"
+data_path = true
+winbcl = "auto"
+name = "Blasphemous"
+package = "com.pmunity.blasphemous"
+args = []
+
+# ua_host's environment (docs/runtime.md, docs/input.md), written to port.env:
+# e.g. UA_POINTER = "1", UA_POINTER_CURSOR = "0", UA_KEYMAP = "start:escape", UA_PAD_NAME,
+# UA_OSK = "done" (the on-screen keyboard answers every soft keyboard at once), UA_KEYBOARD = "1",
+# UA_DPAD_STICK = "auto" (the d-pad drives the left stick on handhelds without sticks)
+[fmod]
+banks = "StreamingAssets"
+
+[runtime]
+UA_PAD_NAME = "Xbox Wireless Controller"
+UA_KEYMAP = "select:back"
+UA_MONO_IMAGE_MAP = "1"
+# motion at the display's pace in whole 60 Hz refreshes; 2 (catch-up): a late frame gets as many refreshes as the
+# real time not yet given, so the game never runs slow below 60 fps (mode 1 did)
+UA_STEADY_DT = "2"
+# sound: mixed at 44.1 kHz, the rate ArkOS's dmix runs at (no on-the-fly conversion from 48 kHz)
+UA_AUDIO_RATE = "44100"
+# the frame-rate counter: half size, bottom right, lifted 48 px above the button prompts only while the game is paused
+# (inventory, map, pause, options), shown and hidden by the game's own Settings > Video > FPS Counter (its VSync entry), off
+# until it is turned on there
+UA_FPS_OSD = "0"
+UA_FPS_OSD_CORNER = "br"
+UA_FPS_OSD_TOGGLE = "vsync"
+UA_FPS_OSD_SCALE = "1"
+UA_FPS_OSD_LIFT = "48"
+UA_FPS_OSD_LIFT_FLAG = "Assembly-CSharp:Framework.Managers.Core:<Logic>k__BackingField:<IsPaused>k__BackingField"
+# garbage collection inside room changes, behind the black fade, not while walking (docs/porting.md: Blasphemous):
+# collected sooner during a load, the game's own "changing room" flag marks it, one collection at every load's end, and
+# 10 s after arriving the new room's streaming no longer counts toward the next collection
+UA_GC_TIGHT = "8"
+UA_GC_LOAD_FLAG = "Assembly-CSharp:Framework.Managers.Core:<LevelManager>k__BackingField:<InsideChangeLevel>k__BackingField"
+UA_GC_LOAD_COLLECT = "1"
+UA_GC_ARRIVAL_RESET = "10"
+# a cheats menu: SELECT on the pause (map) screen opens it (ua_host UA_CHEATS; its entries in cheats.txt, beside
+# ua_host: the game's own developer console commands)
+UA_CHEATS = "cheats.txt"
+
+# the Low picture: more of the environment on every handheld (no setup question offers another;
+# UA_PICTURE=high set by hand at the top of port.env skips it): reductions of the picture,
+# never of the game play (docs/porting.md, "The Low picture at launch"), e.g.
+# ASMPATCH_HK_BLUR = "off", UA_RENDER_PIXELS = "560000", UA_PREFS_DEFAULTS (the game's own options)
+[runtime_low]
+
+# more of the environment, only on handhelds with 1 GB of RAM or less (port.env sets it there
+# unless set already), with either picture: what spares memory at a price a bigger handheld
+# need not pay; speedups go in [runtime], for every handheld (docs/porting.md, "Small handhelds")
+[runtime_lowmem]
+
+# the porter's own files (paths relative to this file), copied into setup/: converter plugins
+# (--plugin), managed = assemblies shipped into the game (--managed-file), assembly_patches =
+# [{name, command, files}] ({setup} = the setup folder), hooks = {game|pre_convert|post_convert|
+# post_pack|post_install = "x.sh"} sourced by the setup, extra = files for the port folder,
+# own = files of the port's source folder `port new` leaves as they are (e.g. "<title>.sh", a
+# hand-made launcher or "<name>/setup/patchscript"; the template's version is not written)
+[files]
+plugins = []
+managed = []
+# patch/blas43: the 4:3 picture (world and menus 640x480 instead of 640x360; the Video options' VSync entry shown as
+# "FPS Counter", which UA_FPS_OSD_TOGGLE=vsync reads), run by the setup on the game's original Assembly-CSharp.dll;
+# asmpatch then patches its output (docs/porting.md, "A port's own assembly patch")
+assembly_patches = [{name = "Assembly-CSharp.dll", command = "{setup}/files/blas43 {managed} {out}", files = []}]
+# hooks/clocks.sh: the clock profile (GPU and memory at full clock, the CPU on demand to 1416 MHz) into the launcher
+hooks = { post_install = "hooks/clocks.sh" }
+# cheats.txt: the cheats menu's entries (UA_CHEATS)
+extra = ["cheats.txt"]
+own = []
+
+# commands `port package` runs in this folder first (env PMUNITY, PORT_SRC, BUILD), the files
+# they make put into the port folder (outputs = {"setup/files/x" = "{build}/x"}), and their licences
+# (licenses = {"LICENSE.x.txt" = "path" or "{build}/path"})
+[build]
+# blas43 for the handheld (a self-contained aarch64 single file: .NET 8 SDK and Mono.Cecil from NuGet)
+commands = ["patch/build.sh"]
+outputs = {"setup/files/blas43" = "{build}/blas43"}
+licenses = {}
+
+# Questions PortMaster's patcher asks before the setup (each answer is kept for later runs), e.g.:
+# [[questions]]
+# id = "TEXTURE_QUALITY"
+# question = "Texture quality? High is what this port is tested with."
+# options = [["medium", "High (recommended)"], ["fast", "Low (shorter setup)"]]
+# default = "medium"
+# convert_set = "textures.quality"        # the answer -> pmu convert --set textures.quality=<answer>
+# # env = "UA_POINTER"                    # or: the answer -> the game's environment
+
+[convert.video]
+mode = "on"        # 960x540 clips everywhere: the 1080p60 VP8 intro was black on the RG353V (software decode too slow); 480x270 was no smoother (Unity takes one picture a game frame)
+cq_level = 16
